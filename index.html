@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>亚马逊运营助手 - 周报生成系统</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+<script>
+// XLSX CDN 回退
+window.addEventListener('load',function(){
+  if(typeof XLSX==='undefined'){
+    var s=document.createElement('script');
+    s.src='https://cdn.bootcdn.net/ajax/libs/xlsx/0.20.1/xlsx.full.min.js';
+    s.onload=function(){console.log('XLSX从备用CDN加载成功');};
+    s.onerror=function(){console.warn('XLSX库加载失败，Excel上传功能将不可用。请检查网络连接。');};
+    document.head.appendChild(s);
+  }
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #ffffff; --bg2: #f5f7fa; --bg3: #e8ecf1;
+  --text: #1a1a2e; --text2: #555; --text3: #888;
+  --border: #dde1e6; --accent: #2563eb; --accent-hover: #1d4ed8;
+  --green: #16a34a; --red: #dc2626; --orange: #ea580c;
+  --green-bg: #dcfce7; --red-bg: #fee2e2; --orange-bg: #fff7ed;
+  --card-bg: #ffffff; --shadow: 0 1px 3px rgba(0,0,0,0.08);
+  --radius: 8px; --transition: 0.2s ease;
+}
+.dark {
+  --bg: #0f172a; --bg2: #1e293b; --bg3: #334155;
+  --text: #e2e8f0; --text2: #94a3b8; --text3: #64748b;
+  --border: #334155; --accent: #3b82f6; --accent-hover: #60a5fa;
+  --green: #22c55e; --red: #ef4444; --orange: #f97316;
+  --green-bg: #052e16; --red-bg: #450a0a; --orange-bg: #431407;
+  --card-bg: #1e293b; --shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--bg2); color: var(--text); line-height: 1.6;
+  min-height: 100vh;
+}
+/* 顶部导航 */
+.top-nav {
+  background: var(--card-bg); border-bottom: 1px solid var(--border);
+  padding: 0 24px; display: flex; align-items: center; gap: 8px;
+  position: sticky; top: 0; z-index: 100; box-shadow: var(--shadow);
+}
+.top-nav .logo { font-size: 18px; font-weight: 700; color: var(--accent); margin-right: 24px; white-space: nowrap; }
+.top-nav .tab {
+  padding: 14px 20px; cursor: pointer; border: none; background: none;
+  font-size: 14px; font-weight: 500; color: var(--text2);
+  border-bottom: 2px solid transparent; transition: var(--transition);
+}
+.top-nav .tab:hover { color: var(--accent); }
+.top-nav .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.top-nav .nav-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.top-nav .theme-btn {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--bg2); cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center;
+}
+/* 主内容 */
+.main-content { max-width: 1400px; margin: 0 auto; padding: 24px; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* 通用组件 */
+.card {
+  background: var(--card-bg); border-radius: var(--radius);
+  border: 1px solid var(--border); padding: 20px; margin-bottom: 20px;
+  box-shadow: var(--shadow);
+}
+.card h3 { font-size: 16px; margin-bottom: 12px; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.btn {
+  padding: 8px 16px; border-radius: 6px; border: 1px solid var(--border);
+  cursor: pointer; font-size: 13px; font-weight: 500; transition: var(--transition);
+  background: var(--bg); color: var(--text); display: inline-flex; align-items: center; gap: 6px;
+}
+.btn:hover { background: var(--bg2); }
+.btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-green { background: var(--green); color: #fff; border-color: var(--green); }
+.btn-red { background: var(--red); color: #fff; border-color: var(--red); }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+input, textarea, select {
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px;
+  font-size: 13px; background: var(--bg); color: var(--text);
+  font-family: inherit; transition: var(--transition);
+}
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+textarea { resize: vertical; min-height: 60px; }
+
+/* 聊天区域 */
+.chat-container { display: flex; gap: 20px; flex-wrap: wrap; }
+.chat-panel { flex: 1; min-width: 350px; }
+.chat-messages {
+  height: 400px; overflow-y: auto; border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px; background: var(--bg2);
+  margin-bottom: 12px;
+}
+.chat-msg { margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; max-width: 85%; }
+.chat-msg.user { background: var(--accent); color: #fff; margin-left: auto; }
+.chat-msg.assistant { background: var(--bg3); color: var(--text); }
+.chat-msg .time { font-size: 11px; opacity: 0.7; margin-top: 4px; }
+.chat-input-row { display: flex; gap: 8px; }
+.chat-input-row input { flex: 1; }
+.chat-input-row button { flex-shrink: 0; }
+
+/* 每日事件 */
+.event-panel { width: 380px; flex-shrink: 0; }
+.event-list { max-height: 300px; overflow-y: auto; }
+.event-item {
+  padding: 10px; border: 1px solid var(--border); border-radius: 6px;
+  margin-bottom: 8px; font-size: 13px;
+}
+.event-item .evt-date { font-size: 11px; color: var(--text3); }
+.history-date-picker { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+/* 表格 */
+.data-table {
+  width: 100%; border-collapse: collapse; font-size: 13px;
+}
+.data-table th, .data-table td {
+  padding: 10px 12px; border: 1px solid var(--border); text-align: right;
+}
+.data-table th { background: var(--bg2); font-weight: 600; text-align: center; white-space: nowrap; }
+.data-table td:first-child, .data-table th:first-child { text-align: left; }
+.data-table tr:hover td { background: var(--bg2); }
+
+/* 指标卡片 */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.kpi-card {
+  background: var(--card-bg); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px; text-align: center;
+  box-shadow: var(--shadow);
+}
+.kpi-card .label { font-size: 12px; color: var(--text3); margin-bottom: 4px; }
+.kpi-card .value { font-size: 24px; font-weight: 700; }
+.kpi-card .change { font-size: 12px; margin-top: 4px; }
+.kpi-card .change.up { color: var(--green); }
+.kpi-card .change.down { color: var(--red); }
+
+/* 环比箭头 */
+.arrow-up { color: var(--green); }
+.arrow-down { color: var(--red); }
+.arrow-flat { color: var(--text3); }
+
+/* 上传区域 */
+.upload-zone {
+  border: 2px dashed var(--border); border-radius: var(--radius);
+  padding: 24px; text-align: center; cursor: pointer; transition: var(--transition);
+}
+.upload-zone:hover { border-color: var(--accent); background: var(--bg2); }
+.upload-zone.dragover { border-color: var(--accent); background: rgba(37,99,235,0.05); }
+
+/* 周报编辑区 */
+.report-editable { min-height: 80px; padding: 8px; border: 1px dashed var(--border); border-radius: 4px; }
+.report-editable:focus { border-style: solid; border-color: var(--accent); outline: none; }
+.report-container { background: #fff; color: #000; padding: 30px; border-radius: 4px; }
+.dark .report-container { background: #1a1a2e; color: #e2e8f0; }
+.report-container table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+.report-container table th, .report-container table td { padding: 8px 10px; border: 1px solid #ccc; }
+.report-container table th { background: #f0f0f0; }
+.dark .report-container table th { background: #2d3748; }
+.dark .report-container table td, .dark .report-container table th { border-color: #4a5568; }
+
+/* 漏斗 */
+.funnel-bar { margin: 6px 0; display: flex; align-items: center; gap: 10px; }
+.funnel-bar .funnel-label { width: 100px; font-size: 12px; text-align: right; flex-shrink: 0; }
+.funnel-bar .funnel-track { flex: 1; height: 20px; background: var(--bg3); border-radius: 4px; overflow: hidden; }
+.funnel-bar .funnel-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.3s; }
+.funnel-bar .funnel-pct { width: 60px; font-size: 11px; color: var(--text2); flex-shrink: 0; }
+
+/* 通知 */
+.toast {
+  position: fixed; top: 20px; right: 20px; padding: 12px 20px;
+  border-radius: 8px; color: #fff; font-size: 14px; z-index: 9999;
+  opacity: 0; transform: translateY(-10px); transition: 0.3s ease;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.success { background: var(--green); }
+.toast.error { background: var(--red); }
+.toast.info { background: var(--accent); }
+
+/* 响应式 */
+@media (max-width: 768px) {
+  .chat-container { flex-direction: column; }
+  .event-panel { width: 100%; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .top-nav { padding: 0 12px; }
+  .top-nav .tab { padding: 12px 10px; font-size: 12px; }
+}
+/* 模态框 */
+.modal-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5); z-index: 1000; display: flex;
+  align-items: center; justify-content: center;
+}
+.modal {
+  background: var(--card-bg); border-radius: var(--radius); padding: 24px;
+  max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto;
+}
+.modal h3 { margin-bottom: 16px; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+
+.editable-cell { cursor: pointer; min-width: 60px; }
+.editable-cell:hover { background: var(--bg3); }
+</style>
+</head>
+<body>
+
+<!-- 顶部导航 -->
+<nav class="top-nav">
+  <span class="logo">Amazon OPS</span>
+  <button class="tab active" onclick="switchTab('daily')">每日记录</button>
+  <button class="tab" onclick="switchTab('goals')">目标管理</button>
+  <button class="tab" onclick="switchTab('report')">周报 & 分析</button>
+  <div class="nav-right">
+    <button class="theme-btn" onclick="toggleTheme()" title="切换主题">🌓</button>
+  </div>
+</nav>
+
+<div class="main-content">
+
+<!-- ========== 标签页1：每日记录 ========== -->
+<div id="tab-daily" class="tab-content active">
+  <div class="chat-container">
+    <!-- 聊天面板 -->
+    <div class="chat-panel card">
+      <h3>运营助手对话</h3>
+      <div class="chat-messages" id="chatMessages"></div>
+      <div class="chat-input-row">
+        <input type="text" id="chatInput" placeholder="输入今天的工作事项..." onkeydown="if(event.key==='Enter')sendMessage()">
+        <button class="btn btn-primary" onclick="sendMessage()">发送</button>
+      </div>
+    </div>
+    <!-- 事件面板 -->
+    <div class="event-panel card" style="overflow:visible;">
+      <h3>每日事件记录</h3>
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <input type="date" id="eventDate" style="flex:1;">
+        <input type="text" id="eventText" placeholder="手动添加事件..." style="flex:2;">
+        <button class="btn btn-primary btn-sm" onclick="addManualEvent()">+</button>
+      </div>
+      <div class="history-date-picker" style="margin-bottom:8px;">
+        <button class="btn btn-sm" onclick="navDate(-1)" title="前一天">◀</button>
+        <input type="date" id="historyDate" onchange="loadEventsForDate()" style="width:140px;">
+        <button class="btn btn-sm" onclick="navDate(1)" title="后一天">▶</button>
+        <button class="btn btn-sm" onclick="navDate(0)" style="margin-left:4px;" title="回到今天">今天</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+        <button class="btn btn-sm" onclick="showMissingDates('week')">本周遗漏</button>
+        <button class="btn btn-sm" onclick="showMissingDates('month')">本月遗漏</button>
+        <span style="font-size:11px;color:var(--text3);margin-left:4px;" id="missingHint"></span>
+      </div>
+      <div class="event-list" id="eventList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 标签页2：目标管理 ========== -->
+<div id="tab-goals" class="tab-content">
+  <div class="card">
+    <h3>月度目标管理</h3>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+      <select id="goalMonth" onchange="loadGoalForMonth()"></select>
+      <button class="btn btn-primary" onclick="editCurrentGoal()">编辑当前月份目标</button>
+      <label class="btn" style="cursor:pointer;">
+        📤 上传目标Excel
+        <input type="file" accept=".xlsx,.xls" onchange="uploadGoalExcel(this)" style="display:none;">
+      </label>
+      <button class="btn btn-sm btn-green" onclick="downloadTemplate('goal')">⬇ 下载目标模板</button>
+	      <select id="allocMethod" onchange="recalcWeekGoals()" style="width:140px;">
+        <option value="days">按天数比例</option>
+        <option value="even">均匀分配</option>
+      </select>
+    </div>
+    <table class="data-table" id="goalTable">
+      <thead><tr><th>月份</th><th>销售额目标</th><th>毛利润目标</th><th>新品目标</th><th>操作</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3>周目标分解</h3>
+    <table class="data-table" id="weekGoalTable">
+      <thead><tr><th>周次</th><th>日期范围</th><th>天数</th><th>销售额目标</th><th>毛利润目标</th><th>新品目标</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ========== 标签页3：周报 & 分析 ========== -->
+<div id="tab-report" class="tab-content">
+  <!-- 数据上传 -->
+  <div class="card">
+    <h3>周度数据上传</h3>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+      <label class="btn" style="cursor:pointer;">
+        📤 上传周度销售Excel
+        <input type="file" accept=".xlsx,.xls" onchange="uploadWeeklyExcel(this)" style="display:none;" id="weeklyFileInput">
+      </label>
+      <span style="font-size:12px;color:var(--text3);">必需列: 日期, SKU, 销售额, 销量, 结算毛利润, 订单毛利润, 广告花费, 退款量, 展示, session, 广告点击, 广告订单</span>
+      <button class="btn btn-sm" onclick="clearWeeklyData()" style="margin-left:auto;">清空周度数据</button>
+    </div>
+  </div>
+
+  <!-- 数据预览 -->
+  <div class="card" id="dataPreviewCard" style="display:none;">
+    <h3>数据预览 <span style="font-size:12px;color:var(--text3);">（最近导入的数据）</span></h3>
+    <div style="max-height:300px;overflow:auto;"><table class="data-table" id="dataPreviewTable"><thead><tr><th>日期</th><th>SKU</th><th>销售额</th><th>销量</th><th>毛利</th><th>广告花费</th><th>退款</th><th>展示</th><th>Session</th><th>广告点击</th><th>广告订单</th></tr></thead><tbody></tbody></table></div>
+  </div>
+
+  <!-- 周期选择 -->
+  <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+    <label style="font-weight:600;">数据周期：</label>
+    <input type="date" id="rangeStart" onchange="updateCompareRange();refreshReport();" style="width:145px;">
+    <span>~</span>
+    <input type="date" id="rangeEnd" onchange="updateCompareRange();refreshReport();" style="width:145px;">
+    <button class="btn btn-sm" onclick="navWeek(-1)" title="上一周">◀</button>
+    <button class="btn btn-sm btn-primary" onclick="navWeek(0)">本周</button>
+    <button class="btn btn-sm" onclick="navWeek(1)" title="下一周">▶</button>
+    <button class="btn btn-sm" onclick="navRange('month')">本月</button>
+    <button class="btn btn-sm" onclick="navRange('lastMonth')">上月</button>
+    <span style="margin-left:6px;font-size:12px;color:var(--text3);">对比：</span>
+    <span id="lastRangeLabel" style="font-size:13px;color:var(--text2);"></span>
+    <button class="btn btn-primary" onclick="refreshReport()" style="margin-left:auto;">刷新分析</button>
+  </div>
+
+  <!-- KPI 指标卡 -->
+  <div class="kpi-grid" id="kpiCards"></div>
+
+  <!-- 目标达成率 -->
+  <div class="card">
+    <h3>目标达成概览</h3>
+    <table class="data-table" id="goalAchieveTable">
+      <thead><tr><th>指标</th><th>目标值</th><th>本周实际</th><th>达成率</th><th>剩余差距</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- 流量漏斗 -->
+  <div class="card">
+    <h3>流量漏斗</h3>
+    <div id="funnelChart" style="max-width:600px;"></div>
+  </div>
+
+  <!-- SKU 异动分析 -->
+  <div class="card">
+    <h3>SKU 异动分析</h3>
+    <div id="skuAnomaly"></div>
+  </div>
+
+  <!-- 生成周报按钮 -->
+  <div style="text-align:center;margin:20px 0;">
+    <button class="btn btn-primary" onclick="generateReport()" style="font-size:16px;padding:12px 32px;">生成周报</button>
+    <button class="btn btn-green" onclick="exportReport()" style="font-size:16px;padding:12px 32px;">导出为HTML</button>
+  </div>
+
+  <!-- 可编辑周报 -->
+  <div class="card" id="reportCard" style="display:none;">
+    <div class="report-container" id="reportContent" contenteditable="false"></div>
+  </div>
+</div>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- 目标编辑模态框 -->
+<div class="modal-overlay" id="goalModal" style="display:none;">
+  <div class="modal">
+    <h3>编辑目标</h3>
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <label>月份：<input type="month" id="editGoalMonth"></label>
+      <label>销售额目标：<input type="number" id="editSalesGoal" step="0.01"></label>
+      <label>毛利润目标：<input type="number" id="editProfitGoal" step="0.01"></label>
+      <label>新品目标：<input type="number" id="editNewGoal" step="0.01"></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="document.getElementById('goalModal').style.display='none'">取消</button>
+      <button class="btn btn-primary" onclick="saveGoal()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 数据存储层
+// ============================================================
+const STORAGE_KEYS = {
+  dailyRecords: 'amz_daily_records',
+  monthlyGoals: 'amz_monthly_goals',
+  weeklyRawData: 'amz_weekly_raw_data',
+  theme: 'amz_theme',
+  reportEdits: 'amz_report_edits'
+};
+
+function loadData(key) {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEYS[key])) || null; }
+  catch(e) { return null; }
+}
+function saveData(key, data) {
+  localStorage.setItem(STORAGE_KEYS[key], JSON.stringify(data));
+}
+
+// ============================================================
+// 工具函数
+// ============================================================
+function dateToStr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function fmt(n, d=2) { return Number(n||0).toFixed(d); }
+function fmtPct(n) { return Number(n||0).toFixed(1) + '%'; }
+function fmtMoney(n) { return '¥' + Number(n||0).toLocaleString('zh-CN', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtInt(n) { return Number(n||0).toLocaleString('zh-CN'); }
+function getWeekStart(d) { const dt=new Date(d); const day=dt.getDay(); const diff=dt.getDate()-day+(day===0?-6:1); dt.setDate(diff); return dateToStr(dt); }
+function getWeekEnd(ws) { const d=new Date(ws); d.setDate(d.getDate()+6); return dateToStr(d); }
+function getMonthStr(d) { return String(d.getFullYear())+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function isSameWeek(a,b) { return getWeekStart(a)===getWeekStart(b); }
+function addDays(d,n) { const r=new Date(d); r.setDate(r.getDate()+n); return r; }
+function daysBetween(a,b) { return Math.round((new Date(b)-new Date(a))/(86400000)); }
+
+function showToast(msg, type='info', duration=3000) {
+  const t=document.getElementById('toast');
+  if(!t)return; t.textContent=msg; t.className='toast '+type+' show';
+  setTimeout(()=>{if(t)t.classList.remove('show');}, duration);
+  console.log('['+type.toUpperCase()+']', msg);
+}
+
+// 主题
+function initTheme() {
+  const saved=loadData('theme');
+  if(saved==='dark') document.body.classList.add('dark');
+}
+function toggleTheme() {
+  document.body.classList.toggle('dark');
+  saveData('theme', document.body.classList.contains('dark')?'dark':'light');
+}
+initTheme();
+
+// 标签切换
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.top-nav .tab').forEach(el=>el.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  const tabLabels={daily:'每日记录',goals:'目标管理',report:'周报'};
+  document.querySelectorAll('.top-nav .tab').forEach(el=>{if(el.textContent.includes(tabLabels[name]))el.classList.add('active');});
+  if(name==='goals'){initGoalTab();}
+  if(name==='report'){initReportTab();}
+  if(name==='daily'){initDailyTab();}
+}
+
+// ============================================================
+// 初始化样例数据
+// ============================================================
+function initSampleData() {
+  if(!loadData('dailyRecords')) {
+    const today=new Date().toISOString().slice(0,10);
+    const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
+    saveData('dailyRecords', [
+      {date: yesterday, events:['调整了SKU-A001的广告竞价，降低5%','检查了库存状态'], chatLog:[
+        {role:'assistant',content:'今天主要操作了哪些SKU？有没有广告花费异常需要关注？',timestamp:yesterday+'T09:00:00'},
+        {role:'user',content:'今天调整了SKU A001的广告竞价，降低了5%，因为ACOAS偏高',timestamp:yesterday+'T09:05:00'},
+        {role:'assistant',content:'已记录。降低竞价后建议持续观察流量变化，通常需要2-3天才能看到稳定效果。',timestamp:yesterday+'T09:06:00'}
+      ]},
+      {date: today, events:[], chatLog:[]}
+    ]);
+  }
+  if(!loadData('monthlyGoals')) {
+    const m=getMonthStr(new Date());
+    saveData('monthlyGoals', [{
+      month:m, salesTarget:50000, profitTarget:15000, newProductTarget:5000
+    }]);
+  }
+  if(!loadData('weeklyRawData')) {
+    const ws=getWeekStart(new Date());
+    const lws=getWeekStart(addDays(ws,-7));
+    const skus=['SKU-A001','SKU-A002','SKU-B001','SKU-C001','SKU-C002'];
+    const sampleData=[];
+    [ws,lws].forEach(w=>{
+      [0,1,2,3,4,5,6].forEach(d=>{
+        skus.forEach(sku=>{
+          const sales=Math.round(Math.random()*800+200);
+          const units=Math.round(sales/(Math.random()*10+15));
+          sampleData.push({
+            date:addDays(w,d).toISOString().slice(0,10), sku:sku,
+            sales, units,
+            grossProfit:Math.round(sales*(Math.random()*0.2+0.25)),
+            orderProfit:Math.round(sales*(Math.random()*0.22+0.28)),
+            adSpend:Math.round(sales*(Math.random()*0.08+0.05)),
+            refunds:Math.round(units*(Math.random()*0.04)),
+            impressions:Math.round(Math.random()*5000+2000),
+            sessions:Math.round(Math.random()*400+100),
+            adClicks:Math.round(Math.random()*80+20),
+            adOrders:Math.round(Math.random()*5+1)
+          });
+        });
+      });
+    });
+    saveData('weeklyRawData', sampleData);
+  }
+}
+initSampleData();
+
+// ============================================================
+// 任务一：每日记录与聊天
+// ============================================================
+function initDailyTab() {
+  document.getElementById('eventDate').value=new Date().toISOString().slice(0,10);
+  document.getElementById('historyDate').value=new Date().toISOString().slice(0,10);
+  renderChatMessages();
+  loadEventsForDate();
+}
+
+function getDailyRecords() { return loadData('dailyRecords')||[]; }
+
+function getOrCreateDayRecord(date) {
+  let records=getDailyRecords();
+  let r=records.find(x=>x.date===date);
+  if(!r){ r={date:date,events:[],chatLog:[]}; records.push(r); records.sort((a,b)=>b.date.localeCompare(a.date)); saveData('dailyRecords',records); }
+  return r;
+}
+
+function sendMessage() {
+  const input=document.getElementById('chatInput');
+  const msg=input.value.trim();
+  if(!msg)return;
+  const date=new Date().toISOString().slice(0,10);
+  const record=getOrCreateDayRecord(date);
+  record.chatLog.push({role:'user',content:msg,timestamp:new Date().toISOString()});
+  saveData('dailyRecords', getDailyRecords().map(r=>r.date===date?record:r));
+  // AI 自动回复
+  const aiReply=generateAIReply(msg);
+  record.chatLog.push({role:'assistant',content:aiReply,timestamp:new Date().toISOString()});
+  saveData('dailyRecords', getDailyRecords().map(r=>r.date===date?record:r));
+  input.value='';
+  renderChatMessages();
+}
+
+function generateAIReply(userMsg) {
+  const msg=userMsg.toLowerCase();
+  if(msg.includes('广告')||msg.includes('竞价')||msg.includes('acos')) {
+    return '已记录广告调整操作。建议持续监控接下来2-3天的ACOAS变化，如果调整后ACOAS仍高于目标值，可以考虑优化关键词或调整投放时段。';
+  }
+  if(msg.includes('补货')||msg.includes('库存')||msg.includes('fba')) {
+    return '已记录补货/库存操作。请确认补货数量是否充足，同时注意IPI分数和仓储限制。';
+  }
+  if(msg.includes('差评')||msg.includes('review')||msg.includes('评论')) {
+    return '已记录评论相关事项。差评是影响转化率的关键因素，建议及时联系买家解决，并检查是否有恶意评论可申请移除。';
+  }
+  if(msg.includes('sku')||msg.includes('asin')) {
+    const skuMatch=msg.match(/SKU[\s-]?[A-Za-z0-9]+/i)||msg.match(/[A-Z]{2,4}[-_]\d+/);
+    if(skuMatch) return '已记录关于'+skuMatch[0]+'的操作。该SKU近期的表现数据将在周报中关联展示。';
+  }
+  if(msg.includes('新品')||msg.includes('listing')||msg.includes('优化')) {
+    return '已记录Listing/新品操作。新品期建议重点关注点击率和转化率，可以通过A+内容和视频来提升页面质量。';
+  }
+  return '已记录：'+userMsg.slice(0,40)+(userMsg.length>40?'...':'')+'。还有其他今天要做的事情需要记录吗？';
+}
+
+function renderChatMessages() {
+  const date=document.getElementById('historyDate').value||new Date().toISOString().slice(0,10);
+  const record=getDailyRecords().find(r=>r.date===date);
+  const container=document.getElementById('chatMessages');
+  if(!record||!record.chatLog.length) {
+    container.innerHTML='<div style="color:var(--text3);text-align:center;padding:40px;">暂无对话记录<br>在下方输入框开始对话吧</div>';
+    return;
+  }
+  container.innerHTML=record.chatLog.map(m=>{
+    const t=m.timestamp?new Date(m.timestamp).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
+    return `<div class="chat-msg ${m.role}"><div>${m.content}</div><div class="time">${t}</div></div>`;
+  }).join('');
+  container.scrollTop=container.scrollHeight;
+}
+
+function addManualEvent() {
+  const date=document.getElementById('eventDate').value;
+  const text=document.getElementById('eventText').value.trim();
+  if(!date||!text) { showToast('请选择日期并输入事件内容','error'); return; }
+  const record=getOrCreateDayRecord(date);
+  record.events.push(text);
+  saveData('dailyRecords', getDailyRecords().map(r=>r.date===date?record:r));
+  document.getElementById('eventText').value='';
+  loadEventsForDate();
+  showToast('事件已添加','success');
+}
+
+function loadEventsForDate() {
+  const date=document.getElementById('historyDate').value;
+  const record=getDailyRecords().find(r=>r.date===date);
+  renderChatMessages();
+  const el=document.getElementById('eventList');
+  if(!record||!record.events.length) {
+    el.innerHTML='<div style="color:var(--text3);padding:12px;">暂无记录事件</div>';
+    return;
+  }
+  el.innerHTML=record.events.map((e,i)=>
+    `<div class="event-item">
+      <div class="evt-date">${record.date}</div>
+      <div>${e}</div>
+      <button class="btn btn-sm" style="margin-top:4px;" onclick="deleteEvent('${record.date}',${i})">删除</button>
+    </div>`
+  ).join('');
+}
+
+function deleteEvent(date, idx) {
+  const records=getDailyRecords();
+  const r=records.find(x=>x.date===date);
+  if(r){r.events.splice(idx,1); saveData('dailyRecords',records); loadEventsForDate();}
+}
+function navDate(dir) {
+  const el=document.getElementById('historyDate');
+  if(dir===0){ el.value=new Date().toISOString().slice(0,10); el.dispatchEvent(new Event('change')); return; }
+  const d=new Date(el.value); d.setDate(d.getDate()+dir); el.value=d.toISOString().slice(0,10);
+  el.dispatchEvent(new Event('change'));
+}
+function showMissingDates(range) {
+  const records=getDailyRecords();
+  const datesWithData=new Set(records.filter(r=>r.events.length>0||r.chatLog.length>0).map(r=>r.date));
+  const today=new Date(); today.setHours(0,0,0,0);
+  const start=new Date(today);
+  if(range==='week'){ start.setDate(today.getDate()-today.getDay()+1); }
+  else{ start.setDate(1); }
+  const missing=[];
+  for(let d=new Date(start);d<=today;d.setDate(d.getDate()+1)){
+    const ds=d.toISOString().slice(0,10);
+    if(!datesWithData.has(ds)) missing.push(ds);
+  }
+  if(missing.length===0){
+    document.getElementById('missingHint').textContent=range==='week'?'本周每天都有记录！':'本月每天都有记录！';
+  } else {
+    document.getElementById('missingHint').textContent='遗漏'+missing.length+'天: '+missing.slice(-5).join(', ');
+    // Auto-navigate to the most recent missing date
+    const el=document.getElementById('historyDate');
+    el.value=missing[missing.length-1];
+    el.dispatchEvent(new Event('change'));
+    document.getElementById('eventDate').value=missing[missing.length-1];
+  }
+}
+
+// ============================================================
+// 任务二：目标管理
+// ============================================================
+function initGoalTab() {
+  const sel=document.getElementById('goalMonth');
+  const goals=loadData('monthlyGoals')||[];
+  const months=[...new Set(goals.map(g=>g.month))].sort();
+  const current=getMonthStr(new Date());
+  if(!months.includes(current)) months.push(current);
+  sel.innerHTML=months.map(m=>`<option value="${m}" ${m===current?'selected':''}>${m}</option>`).join('');
+  loadGoalForMonth();
+  setDefaultGoalMonth();
+}
+
+function setDefaultGoalMonth() {
+  const sel=document.getElementById('goalMonth');
+  const current=getMonthStr(new Date());
+  if(!sel.value) sel.value=current;
+}
+
+function loadGoalForMonth() {
+  const month=document.getElementById('goalMonth').value;
+  const goals=loadData('monthlyGoals')||[];
+  const goal=goals.find(g=>g.month===month);
+  const tbody=document.querySelector('#goalTable tbody');
+  if(goal) {
+    tbody.innerHTML=`<tr>
+      <td>${goal.month}</td>
+      <td>${fmtMoney(goal.salesTarget)}</td>
+      <td>${fmtMoney(goal.profitTarget)}</td>
+      <td>${fmtMoney(goal.newProductTarget)}</td>
+      <td><button class="btn btn-sm" onclick="editCurrentGoal()">编辑</button>
+      <button class="btn btn-sm btn-red" onclick="deleteGoal('${goal.month}')">删除</button></td>
+    </tr>`;
+    recalcWeekGoals();
+  } else {
+    tbody.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--text3);">该月份暂无目标数据，请添加或上传</td></tr>';
+    document.querySelector('#weekGoalTable tbody').innerHTML='';
+  }
+}
+
+function editCurrentGoal() {
+  const month=document.getElementById('goalMonth').value;
+  const goals=loadData('monthlyGoals')||[];
+  const goal=goals.find(g=>g.month===month);
+  document.getElementById('editGoalMonth').value=goal?goal.month:month;
+  document.getElementById('editSalesGoal').value=goal?goal.salesTarget:'';
+  document.getElementById('editProfitGoal').value=goal?goal.profitTarget:'';
+  document.getElementById('editNewGoal').value=goal?goal.newProductTarget:'';
+  document.getElementById('goalModal').style.display='flex';
+}
+
+function saveGoal() {
+  const month=document.getElementById('editGoalMonth').value;
+  const sales=parseFloat(document.getElementById('editSalesGoal').value)||0;
+  const profit=parseFloat(document.getElementById('editProfitGoal').value)||0;
+  const news=parseFloat(document.getElementById('editNewGoal').value)||0;
+  if(!month){showToast('请选择月份','error');return;}
+  let goals=loadData('monthlyGoals')||[];
+  const idx=goals.findIndex(g=>g.month===month);
+  if(idx>=0){goals[idx]={month,salesTarget:sales,profitTarget:profit,newProductTarget:news};}
+  else{goals.push({month,salesTarget:sales,profitTarget:profit,newProductTarget:news});}
+  goals.sort((a,b)=>a.month.localeCompare(b.month));
+  saveData('monthlyGoals',goals);
+  document.getElementById('goalModal').style.display='none';
+  initGoalTab();
+  showToast('目标已保存','success');
+}
+
+function deleteGoal(month) {
+  if(!confirm('确认删除 '+month+' 的目标？'))return;
+  let goals=loadData('monthlyGoals')||[];
+  goals=goals.filter(g=>g.month!==month);
+  saveData('monthlyGoals',goals);
+  initGoalTab();
+  showToast('目标已删除','success');
+}
+
+function uploadGoalExcel(input) {
+  const file=input.files[0];
+  if(!file)return;
+  if(typeof XLSX==='undefined'){showToast('XLSX库未加载，请检查网络连接后刷新页面','error',5000);return;}
+  const reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      const data=new Uint8Array(e.target.result);
+      const wb=XLSX.read(data,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const raw=XLSX.utils.sheet_to_json(ws,{header:1});
+      if(raw.length<2){showToast('Excel文件为空或格式不正确','error');return;}
+      const header=raw[0].map(h=>String(h||'').trim().toLowerCase());
+      console.log('目标表头识别:', header);
+      const colMap={};
+      const needed={month:['月份','month','年月','时间'],sales:['销售额目标','sales','销售额','目标销售额'],profit:['毛利润目标','profit','毛利润','目标毛利'],news:['新品目标','new','新品','新品销售额']};
+      for(const [key,names] of Object.entries(needed)){
+        for(const n of names){
+          const idx=header.findIndex(h=>h===n.toLowerCase());
+          if(idx>=0){colMap[key]=idx;break;}
+        }
+      }
+      if(colMap.month===undefined||colMap.sales===undefined){showToast('未识别到月份和销售额目标列。已识别列：'+header.join('，')+'。需包含：月份、销售额目标','error',8000);return;}
+      const monthCol=colMap.month;
+      const salesCol=colMap.sales!==undefined?colMap.sales:1;
+      const profitCol=colMap.profit!==undefined?colMap.profit:2;
+      const newsCol=colMap.news!==undefined?colMap.news:3;
+      let goals=loadData('monthlyGoals')||[];
+      for(let i=1;i<raw.length;i++){
+        const row=raw[i];
+        if(row[monthCol]===undefined||row[monthCol]===null||row[monthCol]==='')continue;
+        let monthVal=String(row[monthCol]).trim();
+        // 支持 Excel 日期序列号
+        if(typeof row[monthCol]==='number'&&row[monthCol]>40000&&row[monthCol]<60000){
+          const d=new Date(Math.round((row[monthCol]-25569)*86400000));
+          monthVal=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+        }
+        if(monthVal.match(/^\d{4}-\d{2}-\d{2}/)) monthVal=monthVal.slice(0,7);
+        if(!monthVal.match(/^\d{4}-\d{2}$/)) continue;
+        const goal={month:monthVal,salesTarget:parseFloat(row[salesCol])||0,profitTarget:parseFloat(row[profitCol])||0,newProductTarget:parseFloat(row[newsCol])||0};
+        const idx=goals.findIndex(g=>g.month===monthVal);
+        if(idx>=0) goals[idx]=goal; else goals.push(goal);
+      }
+      goals.sort((a,b)=>a.month.localeCompare(b.month));
+      saveData('monthlyGoals',goals);
+      initGoalTab();
+      showToast(`成功导入 ${raw.length-1} 行目标数据`,'success',4000);
+    }catch(err){
+      console.error('目标Excel解析错误:', err);
+      showToast('解析Excel出错：'+err.message,'error',5000);
+    }
+  };
+  reader.onerror=function(){showToast('文件读取失败，请重试','error',4000);};
+  reader.readAsArrayBuffer(file);
+}
+
+// 周目标分解
+function getWeeksOfMonth(monthStr) {
+  const [y,m]=monthStr.split('-').map(Number);
+  const firstDay=new Date(y,m-1,1);
+  const lastDay=new Date(y,m,0);
+  const weeks=[];
+  let current=new Date(firstDay);
+  while(current.getDay()!==1&&current.getDate()!==1) current.setDate(current.getDate()-1);
+  if(current<firstDay) current=new Date(firstDay);
+  while(current<=lastDay){
+    const ws=dateToStr(current);
+    let we=new Date(current); we.setDate(we.getDate()+6);
+    if(we>lastDay) we=new Date(lastDay);
+    const startInMonth=current>=firstDay?current:new Date(firstDay);
+    const endInMonth=we<=lastDay?we:new Date(lastDay);
+    const days=Math.round((endInMonth-startInMonth)/(86400000))+1;
+    weeks.push({weekStart:ws,weekEnd:dateToStr(we),days});
+    current.setDate(current.getDate()+7);
+  }
+  return weeks;
+}
+
+function recalcWeekGoals() {
+  const month=document.getElementById('goalMonth').value;
+  const method=document.getElementById('allocMethod').value;
+  const goals=loadData('monthlyGoals')||[];
+  const goal=goals.find(g=>g.month===month);
+  const tbody=document.querySelector('#weekGoalTable tbody');
+  if(!goal){tbody.innerHTML='';return;}
+  const weeks=getWeeksOfMonth(month);
+  const totalDays=weeks.reduce((s,w)=>s+w.days,0);
+  tbody.innerHTML=weeks.map((w,i)=>{
+    let ratio=method==='days'?w.days/totalDays:1/weeks.length;
+    return `<tr>
+      <td>第${i+1}周</td>
+      <td>${w.weekStart} ~ ${w.weekEnd}</td>
+      <td>${w.days}天</td>
+      <td>${fmtMoney(goal.salesTarget*ratio)}</td>
+      <td>${fmtMoney(goal.profitTarget*ratio)}</td>
+      <td>${fmtMoney(goal.newProductTarget*ratio)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ============================================================
+// 任务三：周度数据读取、指标计算与环比分析
+// ============================================================
+function initReportTab() {
+  const ws=getWeekStart(new Date());
+  const we=getWeekEnd(ws);
+  document.getElementById('rangeStart').value=ws;
+  document.getElementById('rangeEnd').value=we;
+  updateCompareRange();
+  refreshReport();
+}
+
+function updateCompareRange() {
+  const rs=document.getElementById('rangeStart').value;
+  const re=document.getElementById('rangeEnd').value;
+  if(!rs||!re)return;
+  const days=daysBetween(rs,re)+1;
+  const lastEnd=addDays(rs,-1);
+  const lastStart=addDays(lastEnd,-(days-1));
+  document.getElementById('lastRangeLabel').textContent=lastStart+' ~ '+lastEnd+' ('+days+'天)';
+}
+
+function navWeek(dir) {
+  const startEl=document.getElementById('rangeStart');
+  const endEl=document.getElementById('rangeEnd');
+  let ws, we;
+  if(dir===0){
+    ws=getWeekStart(new Date());
+    we=getWeekEnd(ws);
+  } else {
+    const d=new Date(startEl.value);
+    d.setDate(d.getDate()+dir*7);
+    ws=getWeekStart(d);
+    we=getWeekEnd(ws);
+  }
+  startEl.value=ws;
+  endEl.value=we;
+  updateCompareRange();
+  refreshReport();
+}
+
+function navRange(type) {
+  const now=new Date();
+  let start, end;
+  if(type==='month'){
+    start=new Date(now.getFullYear(),now.getMonth(),1);
+    end=new Date(now.getFullYear(),now.getMonth()+1,0);
+  } else if(type==='lastMonth'){
+    start=new Date(now.getFullYear(),now.getMonth()-1,1);
+    end=new Date(now.getFullYear(),now.getMonth(),0);
+  }
+  document.getElementById('rangeStart').value=dateToStr(start);
+  document.getElementById('rangeEnd').value=dateToStr(end);
+  updateCompareRange();
+  refreshReport();
+}
+
+function getWeeklyRawData() { return loadData('weeklyRawData')||[]; }
+
+function uploadWeeklyExcel(input) {
+  const file=input.files[0];
+  if(!file)return;
+  if(typeof XLSX==='undefined'){showToast('XLSX库未加载，请检查网络连接后刷新页面','error',5000);return;}
+  showToast('正在解析Excel文件...','info',2000);
+  const reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      const data=new Uint8Array(e.target.result);
+      const wb=XLSX.read(data,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      const totalRawRows=raw.length-1;
+      if(raw.length<2){showToast('Excel文件为空或格式不正确','error');return;}
+
+      const header=raw[0].map(h=>String(h||'').trim().toLowerCase());
+      console.log('识别到的表头('+raw.length+'行):', header);
+
+      const fields={
+        date:['日期','date','时间','date/time'],
+        sku:['sku','asin','产品编码','子asin','msku','seller sku'],
+        sales:['销售额','sales','销售金额','总计','总收入'],
+        units:['销量','units','销售数量','数量','件数','qty'],
+        grossProfit:['结算毛利润','grossprofit','结算毛利','毛利润','毛利'],
+        orderProfit:['订单毛利润','orderprofit','订单毛利'],
+        adSpend:['广告花费','adspend','广告费','广告成本','广告支出','spend'],
+        refunds:['退款量','refunds','退款','退款数','退款数量'],
+        impressions:['展示','impressions','曝光','曝光量','展示量'],
+        sessions:['session','sessions','会话','访问次数','访问量'],
+        adClicks:['广告点击','adclicks','广告点击量','广告点击数','点击'],
+        adOrders:['广告订单','adorders','广告订单量']
+      };
+      const colMap={};
+      const missing=[];
+      for(const [key,names] of Object.entries(fields)){
+        let found=-1;
+        for(const n of names){
+          found=header.findIndex(h=>h===n.toLowerCase());
+          if(found>=0)break;
+        }
+        if(found>=0) colMap[key]=found;
+        else if(key==='orderProfit'){
+          if(colMap.grossProfit!==undefined) colMap[key]=colMap.grossProfit;
+        } else missing.push(key);
+      }
+      if(missing.length>0 || colMap.date===undefined || colMap.sales===undefined){
+        showToast('缺少必要列：'+missing.join('，')+'\n已识别列：'+header.join('，'),'error',8000);
+        console.error('缺少字段:', missing, '已映射:', colMap);
+        return;
+      }
+      console.log('字段映射成功:', colMap);
+
+      const newRows=[];
+      let skippedBadDate=0, skippedBadSku=0;
+      let warnedNegProfit=false, warnedZeroSession=false, warnedZeroSalesAd=false;
+      const dateRegex=/^\d{4}-\d{2}-\d{2}$/;
+      const seenDates=new Set();
+
+      for(let i=1;i<raw.length;i++){
+        const row=raw[i];
+        const rawDate=row[colMap.date];
+        if(rawDate===undefined||rawDate===null||rawDate===''||rawDate===0){skippedBadDate++;continue;}
+
+        let dateVal;
+        if(typeof rawDate==='number'&&rawDate>40000&&rawDate<60000){
+          const d=new Date(Math.round((rawDate-25569)*86400000));
+          dateVal=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+        } else {
+          const s=String(rawDate).trim();
+          const m=s.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+          if(m){dateVal=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');}
+          else if(s.match(/^\d{1,2}[-\/]\d{1,2}[-\/]\d{4}$/)){
+            const parts=s.split(/[-\/]/);
+            dateVal=parts[2]+'-'+parts[0].padStart(2,'0')+'-'+parts[1].padStart(2,'0');
+          } else {skippedBadDate++;continue;}
+        }
+        if(!dateRegex.test(dateVal)){skippedBadDate++;continue;}
+        seenDates.add(dateVal);
+
+        const skuVal=String(row[colMap.sku]||'').trim();
+        if(!skuVal||skuVal==='null'||skuVal==='None'||skuVal==='undefined'){skippedBadSku++;continue;}
+
+        const sales=parseFloat(row[colMap.sales])||0;
+        const units=parseInt(row[colMap.units])||0;
+        const grossProfit=parseFloat(row[colMap.grossProfit])||0;
+        const orderProfit=parseFloat(row[colMap.orderProfit])||0;
+        const adSpend=parseFloat(row[colMap.adSpend])||0;
+        const refunds=parseInt(row[colMap.refunds])||0;
+        const impressions=parseInt(row[colMap.impressions])||0;
+        const sessions=parseInt(row[colMap.sessions])||0;
+        const adClicks=parseInt(row[colMap.adClicks])||0;
+        const adOrders=parseInt(row[colMap.adOrders])||0;
+
+        if(grossProfit<0&&sales>0) warnedNegProfit=true;
+        if(impressions>0&&sessions===0) warnedZeroSession=true;
+        if(sales===0&&adSpend>0) warnedZeroSalesAd=true;
+
+        newRows.push({date:dateVal,sku:skuVal,sales,units,grossProfit,orderProfit,adSpend,refunds,impressions,sessions,adClicks,adOrders});
+      }
+
+      if(newRows.length===0){
+        showToast('未解析到任何有效数据行（跳过'+skippedBadDate+'行非日期数据）。请确保日期列为YYYY-MM-DD格式','error',8000);
+        return;
+      }
+
+      let existing=getWeeklyRawData();
+      let replaced=0, added=0;
+      for(const nr of newRows){
+        const idx=existing.findIndex(e=>e.date===nr.date&&e.sku===nr.sku);
+        if(idx>=0){existing[idx]=nr;replaced++;} else {existing.push(nr);added++;}
+      }
+      saveData('weeklyRawData',existing);
+
+      const sortedDates=[...seenDates].sort();
+      let summary='成功导入 '+newRows.length+' 条（新增'+added+'，覆盖'+replaced+')';
+      if(skippedBadDate>0) summary+=', 跳过'+skippedBadDate+'行无效日期';
+      if(skippedBadSku>0) summary+=', 跳过'+skippedBadSku+'行无效SKU';
+      summary+=', 日期: '+sortedDates[0]+' ~ '+sortedDates[sortedDates.length-1]+' ('+seenDates.size+'天)';
+      showToast(summary,'success',6000);
+      console.log(summary);
+
+      let warnings=[];
+      if(warnedNegProfit) warnings.push('部分SKU结算毛利为负');
+      if(warnedZeroSession) warnings.push('部分行展示>0但Session=0');
+      if(warnedZeroSalesAd) warnings.push('部分行销售额为0但有广告花费');
+      if(warnings.length>0){console.warn('数据质量提示:', warnings.join('; '));}
+
+      previewUploadedData(newRows, {skippedBadDate,skippedBadSku,seenDates:seenDates.size,totalRaw:totalRawRows});
+      refreshReport();
+    }catch(err){
+      console.error('Excel解析错误:', err);
+      showToast('解析Excel出错：'+err.message+'. 请检查: 1)文件未损坏 2)第一行为表头 3)无合并单元格','error',8000);
+    }
+  };
+  reader.onerror=function(){showToast('文件读取失败，请重试','error',4000);};
+  reader.readAsArrayBuffer(file);
+}
+
+function clearWeeklyData() {
+  if(!confirm('确认清空所有周度数据？此操作不可恢复。'))return;
+  saveData('weeklyRawData',[]);
+  refreshReport();
+  showToast('周度数据已清空','success');
+}
+
+function aggregateDateRange(startDate,endDate) {
+  const raw=getWeeklyRawData();
+  const weekRows=raw.filter(r=>r.date>=startDate&&r.date<=endDate);
+  // 按SKU聚合
+  const skuMap={};
+  weekRows.forEach(r=>{
+    if(!skuMap[r.sku]) skuMap[r.sku]={sku:r.sku,sales:0,units:0,grossProfit:0,orderProfit:0,adSpend:0,refunds:0,impressions:0,sessions:0,adClicks:0,adOrders:0};
+    const s=skuMap[r.sku];
+    s.sales+=r.sales; s.units+=r.units; s.grossProfit+=r.grossProfit; s.orderProfit+=r.orderProfit;
+    s.adSpend+=r.adSpend; s.refunds+=r.refunds; s.impressions+=r.impressions;
+    s.sessions+=r.sessions; s.adClicks+=r.adClicks; s.adOrders+=r.adOrders;
+  });
+  return Object.values(skuMap);
+}
+
+function calcTotals(skuData) {
+  return skuData.reduce((t,s)=>{
+    t.sales+=s.sales; t.units+=s.units; t.grossProfit+=s.grossProfit;
+    t.orderProfit+=s.orderProfit; t.adSpend+=s.adSpend; t.refunds+=s.refunds;
+    t.impressions+=s.impressions; t.sessions+=s.sessions;
+    t.adClicks+=s.adClicks; t.adOrders+=s.adOrders;
+    return t;
+  },{sales:0,units:0,grossProfit:0,orderProfit:0,adSpend:0,refunds:0,impressions:0,sessions:0,adClicks:0,adOrders:0});
+}
+
+function refreshReport() {
+  const rangeStart=document.getElementById('rangeStart').value;
+  const rangeEnd=document.getElementById('rangeEnd').value;
+  if(!rangeStart||!rangeEnd)return;
+  const rangeDays=daysBetween(rangeStart,rangeEnd)+1;
+  const lastRangeEnd=addDays(rangeStart,-1);
+  const lastRangeStart=addDays(lastRangeEnd,-(rangeDays-1));
+
+  const currData=aggregateDateRange(rangeStart,rangeEnd);
+  const lastData=aggregateDateRange(lastRangeStart,lastRangeEnd);
+  const curr=calcTotals(currData);
+  const last=calcTotals(lastData);
+
+  // KPI计算
+  const acoas=curr.sales>0?(curr.adSpend/curr.sales*100):0;
+  const lastAcoas=last.sales>0?(last.adSpend/last.sales*100):0;
+  const refundRate=curr.units>0?(curr.refunds/curr.units*100):0;
+  const lastRefundRate=last.units>0?(last.refunds/last.units*100):0;
+  const profitRate=curr.sales>0?(curr.grossProfit/curr.sales*100):0;
+
+  // 渲染KPI卡片
+  const kpiContainer=document.getElementById('kpiCards');
+  const kpis=[
+    {label:'本周总销售额',value:fmtMoney(curr.sales),change:calcChange(curr.sales,last.sales)},
+    {label:'本周总毛利',value:fmtMoney(curr.grossProfit),change:calcChange(curr.grossProfit,last.grossProfit)},
+    {label:'ACOAS',value:fmtPct(acoas),change:(lastAcoas>0?(acoas-lastAcoas):0),isPct:true,inverse:true},
+    {label:'退款率',value:fmtPct(refundRate),change:(lastRefundRate>0?(refundRate-lastRefundRate):0),isPct:true,inverse:true},
+    {label:'总销量',value:fmtInt(curr.units),change:calcChange(curr.units,last.units)},
+    {label:'广告花费',value:fmtMoney(curr.adSpend),change:calcChange(curr.adSpend,last.adSpend)},
+    {label:'广告订单',value:fmtInt(curr.adOrders),change:calcChange(curr.adOrders,last.adOrders)},
+    {label:'毛利率',value:fmtPct(profitRate),change:0},
+  ];
+  // 数据完整度检查
+  const currDays=getWeeklyRawData().filter(r=>r.date>=rangeStart&&r.date<=rangeEnd).reduce((s,r)=>s.add(r.date),new Set()).size;
+  const lastDays=getWeeklyRawData().filter(r=>r.date>=lastRangeStart&&r.date<=lastRangeEnd).reduce((s,r)=>s.add(r.date),new Set()).size;
+  const completenessNote=(currDays<rangeDays&&currDays>0)?
+    '<div style="grid-column:1/-1;padding:8px 12px;background:var(--orange-bg);border-radius:6px;font-size:12px;color:var(--orange);">'
+    +'当前周期仅有 <b>'+currDays+'/'+rangeDays+'天</b> 数据（对比期 '+lastDays+' 天），环比数据仅供参考'
+    +'</div>':'';
+  if(completenessNote) document.getElementById('kpiCards').style.gridTemplateColumns='repeat(auto-fit, minmax(200px, 1fr))';
+
+  kpiContainer.innerHTML=completenessNote+kpis.map(k=>{
+    let changeHtml='';
+    if(k.change!==undefined&&k.change!==null&&!isNaN(k.change)){
+      const isUp=k.inverse?k.change<0:k.change>0;
+      const isDown=k.inverse?k.change>0:k.change<0;
+      let cls=''; let arrow='';
+      if(Math.abs(k.change)>0.05){
+        cls=isUp?'up':(isDown?'down':'');
+        arrow=isUp?'↑':'↓';
+      }
+      const valStr=k.isPct?fmtPct(Math.abs(k.change)):fmtPct(k.change);
+      changeHtml=`<div class="change ${cls}">${arrow} ${valStr} 环比</div>`;
+    }
+    return `<div class="kpi-card"><div class="label">${k.label}</div><div class="value">${k.value}</div>${changeHtml}</div>`;
+  }).join('');
+
+  // 目标达成率
+  const month=weekStart.slice(0,7);
+  const goals=loadData('monthlyGoals')||[];
+  const goal=goals.find(g=>g.month===month);
+  const weeksOfMonth=getWeeksOfMonth(month);
+  const currWeekIdx=weeksOfMonth.findIndex(w=>w.weekStart<=weekStart&&w.weekEnd>=weekStart);
+  let weekGoal={salesTarget:0,profitTarget:0,newProductTarget:0};
+  if(goal&&currWeekIdx>=0){
+    const allocEl=document.getElementById('allocMethod');
+    const method=allocEl?allocEl.value:'days';
+    const totalDays=weeksOfMonth.reduce((s,w)=>s+w.days,0);
+    const ratio=method==='days'?(weeksOfMonth[currWeekIdx]?.days||0)/totalDays:1/(weeksOfMonth.length||1);
+    weekGoal={salesTarget:goal.salesTarget*ratio,profitTarget:goal.profitTarget*ratio,newProductTarget:goal.newProductTarget*ratio};
+  }
+  const achieveTbody=document.querySelector('#goalAchieveTable tbody');
+  achieveTbody.innerHTML=`
+    <tr><td>销售额</td><td>${fmtMoney(rangeGoal.salesTarget)}</td><td>${fmtMoney(curr.sales)}</td><td>${rangeGoal.salesTarget>0?fmtPct(curr.sales/rangeGoal.salesTarget*100):'-'}</td><td>${fmtMoney(Math.max(0,rangeGoal.salesTarget-curr.sales))}</td></tr>
+    <tr><td>毛利润</td><td>${fmtMoney(rangeGoal.profitTarget)}</td><td>${fmtMoney(curr.grossProfit)}</td><td>${rangeGoal.profitTarget>0?fmtPct(curr.grossProfit/rangeGoal.profitTarget*100):'-'}</td><td>${fmtMoney(Math.max(0,rangeGoal.profitTarget-curr.grossProfit))}</td></tr>
+    <tr><td>新品</td><td>${fmtMoney(rangeGoal.newProductTarget)}</td><td>-</td><td>-</td><td>-</td></tr>
+  `;
+
+  // 流量漏斗
+  renderFunnel(curr);
+
+  // SKU异动分析
+  renderSKUAnomaly(currData,lastData,rangeStart,rangeEnd);
+
+  // 存储当前分析结果供周报使用
+  window._reportData={rangeStart,rangeEnd,lastRangeStart,lastRangeEnd,rangeDays,curr,last,currData,lastData,acoas,lastAcoas,refundRate,rangeGoal};
+}
+
+function calcChange(curr,last) {
+  if(last===0||last===undefined) return null;
+  return ((curr-last)/Math.abs(last))*100;
+}
+
+function renderFunnel(totals) {
+  const steps=[
+    {label:'展示',value:totals.impressions},
+    {label:'Session',value:totals.sessions},
+    {label:'广告点击',value:totals.adClicks},
+    {label:'广告订单',value:totals.adOrders},
+    {label:'总订单',value:totals.units}
+  ];
+  const maxVal=steps[0].value||1;
+  document.getElementById('funnelChart').innerHTML=steps.map((s,i)=>{
+    const pct=maxVal>0?(s.value/maxVal*100):0;
+    const prevVal=i>0?steps[i-1].value:null;
+    const convRate=prevVal&&prevVal>0?fmtPct(s.value/prevVal*100):'-';
+    return `<div class="funnel-bar">
+      <span class="funnel-label">${s.label} (${fmtInt(s.value)})</span>
+      <span class="funnel-track"><span class="funnel-fill" style="width:${pct}%"></span></span>
+      <span class="funnel-pct">转化率: ${convRate}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderSKUAnomaly(currData, lastData, rangeStart, rangeEnd) {
+  const lastMap={};
+  lastData.forEach(s=>{lastMap[s.sku]=s;});
+  const anomalies=[];
+  currData.forEach(c=>{
+    const l=lastMap[c.sku];
+    if(!l||l.sales===0)return;
+    const change=calcChange(c.sales,l.sales);
+    if(change===null)return;
+    if(change<-15) anomalies.push({sku:c.sku,change,type:'down',currSales:c.sales,lastSales:l.sales});
+    else if(change>20) anomalies.push({sku:c.sku,change,type:'up',currSales:c.sales,lastSales:l.sales});
+  });
+  anomalies.sort((a,b)=>a.change-b.change);
+
+  // 从聊天记录中匹配原因
+  const records=getDailyRecords();
+  const weekEvents=[];
+  const we=rangeEnd;
+  records.forEach(r=>{
+    if(r.date>=rangeStart&&r.date<=we){
+      r.events.forEach(e=>weekEvents.push({date:r.date,text:e}));
+      r.chatLog.forEach(c=>weekEvents.push({date:r.date,text:c.content}));
+    }
+  });
+
+  function findCause(sku) {
+    const skuLower=sku.toLowerCase();
+    const skuShort=sku.replace(/[^A-Za-z0-9]/g,'').toLowerCase();
+    const matches=weekEvents.filter(e=>{
+      const t=e.text.toLowerCase();
+      return t.includes(skuLower)||t.includes(skuShort);
+    });
+    if(matches.length>0){
+      return '排查近期操作：'+matches.map(m=>`(${m.date}) ${m.text.slice(0,60)}`).join('；');
+    }
+    return '待补充原因（本周记录中未找到该SKU相关操作）';
+  }
+
+  const container=document.getElementById('skuAnomaly');
+  if(anomalies.length===0){
+    container.innerHTML='<div style="color:var(--text3);padding:12px;">未检测到明显异动的SKU（下滑>15%或上升>20%）</div>';
+    return;
+  }
+  container.innerHTML=`
+    <div style="margin-bottom:8px;font-size:13px;color:var(--text2);">
+      检测到 <strong style="color:var(--red);">${anomalies.filter(a=>a.type==='down').length}</strong> 个下滑SKU，
+      <strong style="color:var(--green);">${anomalies.filter(a=>a.type==='up').length}</strong> 个上升SKU
+    </div>
+    <table class="data-table">
+      <thead><tr><th>SKU</th><th>上周销售额</th><th>本周销售额</th><th>环比变化</th><th>类型</th><th>原因分析</th></tr></thead>
+      <tbody>
+        ${anomalies.map(a=>`
+          <tr>
+            <td>${a.sku}</td>
+            <td>${fmtMoney(a.lastSales)}</td>
+            <td>${fmtMoney(a.currSales)}</td>
+            <td class="${a.type==='down'?'arrow-down':'arrow-up'}">${a.type==='down'?'↓':'↑'} ${fmtPct(Math.abs(a.change))}</td>
+            <td><span style="padding:2px 8px;border-radius:12px;font-size:11px;background:${a.type==='down'?'var(--red-bg)':'var(--green-bg)'};color:${a.type==='down'?'var(--red)':'var(--green)'};">${a.type==='down'?'严重下滑':'优秀上升'}</span></td>
+            <td style="text-align:left;font-size:12px;">${findCause(a.sku)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+// ============================================================
+// 任务四：周报生成与导出
+// ============================================================
+function generateReport() {
+  if(!window._reportData){refreshReport();}
+  const rd=window._reportData;
+  if(!rd||!rd.curr||rd.curr.sales===0){showToast('请先上传周度数据','error');return;}
+
+  const reportCard=document.getElementById('reportCard');
+  reportCard.style.display='block';
+
+  // 获取异动SKU
+  const currData=rd.currData||aggregateDateRange(rd.rangeStart,rd.rangeEnd);
+  const lastData=rd.lastData||aggregateDateRange(rd.lastRangeStart,rd.lastRangeEnd);
+  const lastMap={};
+  lastData.forEach(s=>{lastMap[s.sku]=s;});
+  const anomalies=[];
+  currData.forEach(c=>{
+    const l=lastMap[c.sku];
+    if(!l||l.sales===0)return;
+    const change=calcChange(c.sales,l.sales);
+    if(change<-15) anomalies.push({sku:c.sku,change,type:'down',currSales:c.sales,lastSales:l.sales});
+    else if(change>20) anomalies.push({sku:c.sku,change,type:'up',currSales:c.sales,lastSales:l.sales});
+  });
+  anomalies.sort((a,b)=>a.change-b.change);
+
+  // 本周事件汇总
+  const records=getDailyRecords();
+  const we=rd.rangeEnd;
+  const weekEvents=[];
+  records.forEach(r=>{
+    if(r.date>=rd.rangeStart&&r.date<=we){
+      r.events.forEach(e=>weekEvents.push(e));
+    }
+  });
+
+  const acoas=rd.curr.sales>0?(rd.curr.adSpend/rd.curr.sales*100):0;
+  const lastAcoas=rd.last.sales>0?(rd.last.adSpend/rd.last.sales*100):0;
+  const refundRate=rd.curr.units>0?(rd.curr.refunds/rd.curr.units*100):0;
+  const lastRefundRate=rd.last.units>0?(rd.last.refunds/rd.last.units*100):0;
+
+  const reportHTML=`
+    <div style="text-align:center;margin-bottom:24px;">
+      <h2 contenteditable="true" style="margin-bottom:4px;">亚马逊运营周报</h2>
+      <p contenteditable="true" style="color:#666;">汇报周期：${rd.rangeStart} ~ ${rd.rangeEnd} | 汇报人：________</p>
+    </div>
+
+    <h3>一、核心指标概览</h3>
+    <table>
+      <tr><th>指标</th><th>本周数值</th><th>上周数值</th><th>环比变化</th><th>周目标达成率</th></tr>
+      <tr><td>总销售额</td><td>${fmtMoney(rd.curr.sales)}</td><td>${fmtMoney(rd.last.sales)}</td>
+        <td style="color:${calcChange(rd.curr.sales,rd.last.sales)>0?'green':'red'}">${fmtPct(calcChange(rd.curr.sales,rd.last.sales)||0)}</td>
+        <td>${rd.rangeGoal?.salesTarget>0?fmtPct(rd.curr.sales/rd.rangeGoal.salesTarget*100):'-'}</td></tr>
+      <tr><td>总毛利</td><td>${fmtMoney(rd.curr.grossProfit)}</td><td>${fmtMoney(rd.last.grossProfit)}</td>
+        <td style="color:${calcChange(rd.curr.grossProfit,rd.last.grossProfit)>0?'green':'red'}">${fmtPct(calcChange(rd.curr.grossProfit,rd.last.grossProfit)||0)}</td>
+        <td>${rd.rangeGoal?.profitTarget>0?fmtPct(rd.curr.grossProfit/rd.rangeGoal.profitTarget*100):'-'}</td></tr>
+      <tr><td>ACOAS</td><td>${fmtPct(acoas)}</td><td>${fmtPct(lastAcoas)}</td>
+        <td style="color:${(acoas-lastAcoas)<0?'green':'red'}">${fmtPct(acoas-lastAcoas)}</td><td>-</td></tr>
+      <tr><td>退款率</td><td>${fmtPct(refundRate)}</td><td>${fmtPct(lastRefundRate)}</td>
+        <td style="color:${(refundRate-lastRefundRate)<0?'green':'red'}">${fmtPct(refundRate-lastRefundRate)}</td><td>-</td></tr>
+      <tr><td>销量</td><td>${fmtInt(rd.curr.units)}</td><td>${fmtInt(rd.last.units)}</td>
+        <td>${fmtPct(calcChange(rd.curr.units,rd.last.units)||0)}</td><td>-</td></tr>
+      <tr><td>广告花费</td><td>${fmtMoney(rd.curr.adSpend)}</td><td>${fmtMoney(rd.last.adSpend)}</td>
+        <td style="color:${calcChange(rd.curr.adSpend,rd.last.adSpend)<0?'green':'red'}">${fmtPct(calcChange(rd.curr.adSpend,rd.last.adSpend)||0)}</td><td>-</td></tr>
+    </table>
+
+    <h3>二、流量漏斗</h3>
+    <table>
+      <tr><th>环节</th><th>数值</th><th>环比变化</th><th>转化率</th></tr>
+      ${['impressions→展示','sessions→Session','adClicks→广告点击','adOrders→广告订单','units→总销量'].map((f,i)=>{
+        const keys=['impressions','sessions','adClicks','adOrders','units'];
+        const key=keys[i]; const prevKey=i>0?keys[i-1]:null;
+        const val=rd.curr[key]||0; const lastVal=rd.last[key]||0;
+        const conv=prevKey&&rd.curr[prevKey]>0?fmtPct(val/rd.curr[prevKey]*100):'-';
+        return `<tr><td>${f.split('→')[1]}</td><td>${fmtInt(val)}</td><td style="color:${calcChange(val,lastVal)>0?'green':'red'}">${fmtPct(calcChange(val,lastVal)||0)}</td><td>${conv}</td></tr>`;
+      }).join('')}
+    </table>
+
+    <h3>三、SKU异动分析</h3>
+    ${anomalies.length===0?'<p>本周未检测到明显异动SKU。</p>':`
+    <table>
+      <tr><th>SKU</th><th>上周销售额</th><th>本周销售额</th><th>变化幅度</th><th>类型</th></tr>
+      ${anomalies.map(a=>`
+        <tr><td>${a.sku}</td><td>${fmtMoney(a.lastSales)}</td><td>${fmtMoney(a.currSales)}</td>
+        <td style="color:${a.type==='down'?'red':'green'}">${a.type==='down'?'↓':'↑'} ${fmtPct(Math.abs(a.change))}</td>
+        <td>${a.type==='down'?'严重下滑':'优秀上升'}</td></tr>
+      `).join('')}
+    </table>`}
+
+    <h3>四、运营操作回顾</h3>
+    <div contenteditable="true" class="report-editable" style="min-height:80px;">
+      ${weekEvents.length>0?weekEvents.map((e,i)=>(i+1)+'. '+e).join('<br>'):'本周暂无操作记录，请在此区域手动填写。'}
+    </div>
+
+    <h3>五、运营总结</h3>
+    <div contenteditable="true" class="report-editable" style="min-height:100px;">
+      （请在此填写额外运营总结、关键发现及下周计划）
+    </div>
+
+    <h3>六、待讨论事项</h3>
+    <ul contenteditable="true" style="padding-left:20px;">
+      <li>新款广告策略</li>
+      <li>滞销品清货方案</li>
+      <li>竞品分析</li>
+    </ul>
+  `;
+
+  document.getElementById('reportContent').innerHTML=reportHTML;
+  document.getElementById('reportContent').contentEditable='true';
+  reportCard.scrollIntoView({behavior:'smooth'});
+
+  // 保存编辑后的内容
+  saveReportEdits();
+  showToast('周报已生成，可直接编辑后保存或导出','success');
+}
+
+function saveReportEdits() {
+  const reportEl=document.getElementById('reportContent');
+  if(reportEl) saveData('reportEdits',{html:reportEl.innerHTML,timestamp:new Date().toISOString()});
+}
+
+// 监听周报编辑变更
+document.addEventListener('input',function(e){
+  if(e.target.closest('#reportContent')) {
+    // 自动保存（防抖）
+    clearTimeout(window._saveTimeout);
+    window._saveTimeout=setTimeout(saveReportEdits,2000);
+  }
+});
+
+function exportReport() {
+  const reportEl=document.getElementById('reportContent');
+  if(!reportEl||!reportEl.innerHTML.trim()){
+    showToast('请先生成周报','error'); return;
+  }
+  const html=`<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>亚马逊运营周报</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;max-width:1000px;margin:0 auto;padding:20px;color:#333;line-height:1.8;}
+  table{width:100%;border-collapse:collapse;margin:12px 0;}
+  th,td{padding:8px 12px;border:1px solid #ddd;text-align:right;}
+  th{background:#f5f5f5;text-align:center;font-weight:600;}
+  td:first-child,th:first-child{text-align:left;}
+  h2{text-align:center;color:#1a1a2e;}
+  h3{margin-top:24px;border-bottom:2px solid #2563eb;padding-bottom:6px;color:#1a1a2e;}
+  .report-editable{border:1px solid #eee;padding:12px;min-height:60px;}
+  @media print{body{padding:0;} table{font-size:11px;}}
+</style></head>
+<body>${reportEl.innerHTML}</body></html>`;
+  const blob=new Blob([html],{type:'text/html;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  const ws=document.getElementById('rangeStart')?.value||getWeekStart(new Date());
+  a.href=url; a.download=`亚马逊运营周报_${ws}`+'.html'; a.click();
+  URL.revokeObjectURL(url);
+  showToast('周报已导出','success');
+}
+
+
+// ============================================================
+// 模板下载
+// ============================================================
+function downloadTemplate(type) {
+  if(typeof XLSX==='undefined'){showToast('XLSX库未加载，无法生成模板，请刷新页面','error',5000);return;}
+  try{
+    const wb=XLSX.utils.book_new();
+    if(type==='weekly'){
+      const headers=['日期','SKU','销售额','销量','结算毛利润','订单毛利润','广告花费','退款量','展示','Session','广告点击','广告订单'];
+      const sample=[
+        ['2026-04-28','SKU-A001',2500.00,25,750.00,800.00,200.00,1,12000,350,80,6],
+        ['2026-04-28','SKU-A002',1800.50,18,540.15,560.20,150.30,0,9500,280,65,4],
+        ['2026-04-29','SKU-A001',3200.00,32,960.00,1000.00,250.00,2,15000,420,95,8],
+      ];
+      const ws=XLSX.utils.aoa_to_sheet([headers].concat(sample));
+      ws['!cols']=headers.map(()=>({wch:14}));
+      XLSX.utils.book_append_sheet(wb,ws,'周度销售数据');
+    }else{
+      const headers=['月份','销售额目标','毛利润目标','新品目标'];
+      const sample=[['2026-04',50000,15000,5000],['2026-05',55000,16500,6000]];
+      const ws=XLSX.utils.aoa_to_sheet([headers].concat(sample));
+      ws['!cols']=headers.map(()=>({wch:16}));
+      XLSX.utils.book_append_sheet(wb,ws,'月度目标');
+    }
+    XLSX.writeFile(wb,type==='weekly'?'周度数据上传模板.xlsx':'月度目标上传模板.xlsx');
+    showToast('模板已下载，请用Excel打开编辑','success');
+  }catch(err){
+    console.error(err);
+    showToast('生成模板失败：'+err.message,'error');
+  }
+}
+
+function previewUploadedData(newRows, stats) {
+  const card=document.getElementById('dataPreviewCard');
+  if(!card)return;
+  card.style.display='block';
+  const tbody=document.querySelector('#dataPreviewTable tbody');
+  if(!tbody)return;
+
+  // Summary row
+  let summaryHTML='';
+  if(stats){
+    summaryHTML='<tr style="background:var(--bg2);font-weight:600;"><td colspan="11" style="text-align:center;">'
+      +'共导入 '+newRows.length+' 条 | 覆盖 '+stats.seenDates+' 天'
+      +(stats.skippedBadDate>0?' | 跳过 '+stats.skippedBadDate+' 行非日期数据':'')
+      +(stats.skippedBadSku>0?' | 跳过 '+stats.skippedBadSku+' 行无效SKU':'')
+      +'</td></tr>';
+  }
+  const show=Math.min(newRows.length, 15);
+  tbody.innerHTML=summaryHTML+newRows.slice(0,show).map(r=>
+    '<tr><td>'+r.date+'</td><td>'+r.sku+'</td><td>'+fmtMoney(r.sales)+'</td><td>'+fmtInt(r.units)+'</td><td>'+fmtMoney(r.grossProfit)+'</td><td>'+fmtMoney(r.adSpend)+'</td><td>'+fmtInt(r.refunds)+'</td><td>'+fmtInt(r.impressions)+'</td><td>'+fmtInt(r.sessions)+'</td><td>'+fmtInt(r.adClicks)+'</td><td>'+fmtInt(r.adOrders)+'</td></tr>'
+  ).join('');
+  if(newRows.length>show) tbody.innerHTML+='<tr><td colspan="11" style="text-align:center;color:var(--text3);">... 还有 '+(newRows.length-show)+' 条未显示</td></tr>';
+  card.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+// ============================================================
+// 页面初始化
+// ============================================================
+function initAll() {
+  initDailyTab();
+}
+initAll();
+
+// 每月1日自动检测新月份目标
+(function checkNewMonth() {
+  const today=new Date();
+  if(today.getDate()===1){
+    const month=getMonthStr(today);
+    const goals=loadData('monthlyGoals')||[];
+    if(!goals.find(g=>g.month===month)){
+      setTimeout(()=>{
+        if(confirm(`${month} 开始，是否现在设置本月目标？`)){
+          switchTab('goals');
+          document.getElementById('goalMonth').value=month;
+          editCurrentGoal();
+        }
+      },2000);
+    }
+  }
+})();
+
+console.log('亚马逊运营助手已就绪 - 所有数据存储于浏览器localStorage');
+if(typeof XLSX==='undefined'){
+  console.warn('XLSX库未能加载，Excel上传功能可能不可用。正在尝试备用CDN...');
+} else {
+  console.log('XLSX库已加载，版本:', XLSX.version||'unknown');
+}
+</script>
+</body>
+</html>
